@@ -9,7 +9,7 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'main', url: '<YOUR_GIT_REPO_URL>'
+                git branch: 'main', url: 'https://github.com/yatish-t/reviewapp.git'
             }
         }
 
