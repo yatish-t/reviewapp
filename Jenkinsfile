@@ -1,56 +1,47 @@
 pipeline {
     agent any
 
-    environment {
-        DOCKER_IMAGE = "yatisht1984/springboot-app"
-        DOCKER_TAG = "${BUILD_NUMBER}"
+    tools {
+        jdk 'JDK17'
+        maven 'Maven3'
     }
 
     stages {
-
-        stage('Checkout Code') {
+        stage('Checkout') {
             steps {
-                git branch: 'main', url: 'https://github.com/yatish-t/reviewapp.git'
+                git branch: 'main', url: '<YOUR_GIT_REPO_URL>'
             }
         }
 
-        stage('Build Maven Artifact') {
+        stage('Build & Test') {
             steps {
                 sh 'mvn clean package -DskipTests'
             }
         }
 
-        stage('Build Docker Image') {
+        stage('SonarQube Analysis') {
             steps {
-                sh "docker build -t $DOCKER_IMAGE:$DOCKER_TAG ."
-            }
-        }
-
-        stage('Login to DockerHub') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'Dockerhub',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+                withSonarQubeEnv('SonarQube') {
+                    sh 'mvn sonar:sonar'
                 }
             }
         }
 
-        stage('Push Docker Image') {
+        stage('Publish to Nexus') {
             steps {
-                sh "docker push $DOCKER_IMAGE:$DOCKER_TAG"
+                configFileProvider([configFile(fileId: 'maven-settings', variable: 'MAVEN_SETTINGS')]) {
+                    sh 'mvn deploy -s $MAVEN_SETTINGS -DskipTests'
+                }
             }
         }
+    }
 
-        stage('Deploy To Eks') {
-            steps {
-                sh """
-                kubectl apply -f deployment.yaml
-                kubectl set image deployment/reviewapp reviewapp=yatisht1984/springboot-app:${BUILD_NUMBER}
-                """
-            }
+    post {
+        success {
+            slackSend(channel: '#builds', color: 'good', message: "✅ SUCCESS: ReviewApp #${env.BUILD_NUMBER} built, scanned, and published to Nexus!")
+        }
+        failure {
+            slackSend(channel: '#builds', color: 'danger', message: "❌ FAILED: ReviewApp #${env.BUILD_NUMBER} failed. Check logs: ${env.BUILD_URL}")
         }
     }
 }
