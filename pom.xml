@@ -24,15 +24,15 @@
     </properties>
 
     <!-- Added Distribution Management -->
-    <distributionManagement>
+     <distributionManagement>
         <repository>
             <id>nexus-releases</id>
-            <url>http://65.2.83.79:8081/repository/release/</url>
+            <url>http://localhost:8081/repository/maven-releases/</url>
         </repository>
 
         <snapshotRepository>
-            <id>snapshot</id>
-            <url>http://65.2.83.79:8081/repository/snapshot/</url>
+            <id>nexus-snapshots</id>
+            <url>http://localhost:8081/repository/maven-snapshots/</url>
         </snapshotRepository>
     </distributionManagement>
 
