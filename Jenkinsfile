@@ -2,54 +2,53 @@ pipeline {
     agent any
 
     environment {
-        DOCKER_IMAGE = "yatisht1984/springboot-app"
-        DOCKER_TAG = "${BUILD_NUMBER}"
+        AWS_REGION   = 'ap-south-1'
+        CLUSTER_NAME = 'reviewapp-cluster'
     }
 
     stages {
-
-        stage('Checkout Code') {
+        stage('Checkout Manifests') {
             steps {
-                git branch: 'main', url: 'https://github.com/yatish-t/reviewapp.git'
+                checkout scm
             }
         }
 
-        stage('Build Maven Artifact') {
+        stage('Connect to EKS') {
             steps {
-                sh 'mvn clean package -DskipTests'
+                sh '''
+                    aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
+                    kubectl get nodes
+                '''
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Deploy Storage & MySQL') {
             steps {
-                sh "docker build -t $DOCKER_IMAGE:$DOCKER_TAG ."
+                sh '''
+                    kubectl apply -f gp3-sc.yaml
+                    kubectl apply -f mysql.yaml
+                    kubectl rollout status deployment/mysql-deployment --timeout=180s
+                '''
             }
         }
 
-        stage('Login to DockerHub') {
+        stage('Deploy ReviewApp to EKS') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'Dockerhub',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
-                }
+                sh '''
+                    kubectl apply -f reviewapp.yaml
+                    kubectl rollout restart deployment/reviewapp-deployment
+                    kubectl rollout status deployment/reviewapp-deployment --timeout=180s
+                '''
             }
         }
 
-        stage('Push Docker Image') {
+        stage('Get Public LoadBalancer URL') {
             steps {
-                sh "docker push $DOCKER_IMAGE:$DOCKER_TAG"
-            }
-        }
-
-        stage('Deploy To Eks') {
-            steps {
-                sh """
-                kubectl apply -f deployment.yaml
-                kubectl set image deployment/reviewapp reviewapp=yatisht1984/springboot-app:${BUILD_NUMBER}
-                """
+                sh '''
+                    echo "Waiting for AWS LoadBalancer DNS..."
+                    sleep 15
+                    kubectl get svc reviewapp-lb
+                '''
             }
         }
     }
